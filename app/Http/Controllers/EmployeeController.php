@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Employee;
-use mikehaertl\pdftk\Pdf;
+use Mpdf\Mpdf;
 
 class EmployeeController extends Controller
 {
@@ -75,28 +75,51 @@ class EmployeeController extends Controller
     {
         $employees = Employee::all();
         
-        $templatePath = 'D:\employee_template.pdf'; // Make sure this file exists
+        $mpdf = new Mpdf();
         
-        if (!file_exists($templatePath)) {
-            return back()->with('error', 'Template file not found at: ' . $templatePath);
+        // Create HTML content for the PDF
+        $html = '
+        <style>
+            body { font-family: Arial, sans-serif; }
+            h1 { color: #333; text-align: center; }
+            table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+            th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+            th { background-color: #4CAF50; color: white; }
+            tr:nth-child(even) { background-color: #f2f2f2; }
+        </style>
+        
+        <h1>Employee Report</h1>
+        <p>Generated on: ' . now()->format('Y-m-d H:i:s') . '</p>
+        
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Position</th>
+                    <th>Salary</th>
+                </tr>
+            </thead>
+            <tbody>';
+        
+        foreach ($employees as $employee) {
+            $html .= '<tr>
+                <td>' . $employee->name . '</td>
+                <td>' . $employee->email . '</td>
+                <td>' . ($employee->phone ?? 'N/A') . '</td>
+                <td>' . ($employee->position ?? 'N/A') . '</td>
+                <td>' . number_format($employee->salary, 2) . '</td>
+            </tr>';
         }
         
-        try {
-            $pdf = new Pdf($templatePath, [
-                'command' => 'C:\Program Files (x86)\PDFtk Server\bin\pdftk.exe',
-            ]);
-            
-            $pdf->fillForm([
-                'employee_name' => $employees->pluck('name')->implode(', '),
-                'employee_email' => $employees->pluck('email')->implode(', '),
-                'employee_phone' => $employees->pluck('phone')->implode(', '),
-                'employee_position' => $employees->pluck('position')->implode(', '),
-                'employee_salary' => $employees->pluck('salary')->implode(', '),
-            ])->needAppearances()->saveAs(public_path('employees.pdf'));
-
-            return response()->download(public_path('employees.pdf'))->deleteFileAfterSend(true);
-        } catch (\Exception $e) {
-            return back()->with('error', 'PDF generation failed: ' . $e->getMessage());
-        }
+        $html .= '
+            </tbody>
+        </table>';
+        
+        $mpdf->WriteHTML($html);
+        $mpdf->Output(public_path('employees.pdf'), 'F');
+        
+        return response()->download(public_path('employees.pdf'))->deleteFileAfterSend(true);
     }
 }
